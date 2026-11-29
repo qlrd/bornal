@@ -9,6 +9,7 @@ from bornal.plugins.bitcoind import UNSPENDABLE_ADDRESS
 from bornal.client import ClientError
 from bornal.node import make_backend
 from bornal.testing import (
+    assert_connection_count,
     assert_finalized,
     assert_mempool_accepts,
     assert_mempool_rejects,
@@ -230,6 +231,26 @@ def test_sync_blocks_timeout(monkeypatch, p2p_pair):
     monkeypatch.setattr(bob.client, "get_block_count", MagicMock(return_value=1))
     with pytest.raises(AssertionError, match="did not sync"):
         sync_blocks(alice, bob, timeout=1)
+
+
+def test_assert_connection_count(p2p_pair, spy_rpc):
+    alice, bob = p2p_pair
+    assert_connection_count(alice)
+    assert _called_as(spy_rpc, "getconnectioncount") == []
+
+    connect_p2p(alice, bob, timeout=1)
+    assert_connection_count(alice, 1)
+
+
+def test_assert_connection_count_mismatch(p2p_pair):
+    alice, _ = p2p_pair
+    where = f"'{alice.daemon.binary_name}' at {alice.daemon.host}:{alice.daemon.port}"
+    with pytest.raises(AssertionError, match=f"{where} expected 1 .+, got 0"):
+        assert_connection_count(alice, 1)
+
+    alice.client.add_node("127.0.0.1:18444", "onetry")
+    with pytest.raises(AssertionError, match=f"{where} expected 0 .+, got 1"):
+        assert_connection_count(alice)
 
 
 def test_assert_finalized(run_backend, spy_popen, spy_rpc):
