@@ -10,6 +10,7 @@ __all__ = [
     "BASE_COINBASE_SUBSIDY",
     "assert_block_count",
     "assert_chain",
+    "assert_connection_count",
     "assert_electrs_tip",
     "assert_finalized",
     "assert_mempool_accepts",
@@ -125,6 +126,19 @@ def assert_block_count(backend: Backend, count: int = 0):
         port = backend.daemon.port
         raise AssertionError(
             f"'{name}' at {host}:{port} expected {count} blocks, got {_count}"
+        )
+    LOG.debug(_count)
+
+
+def assert_connection_count(backend: Backend, count: int = 0):
+    """Assert connection count for given ``Backend``"""
+    _count = backend.client.get_connection_count()
+    if _count != count:
+        name = backend.daemon.binary_name
+        host = backend.daemon.host
+        port = backend.daemon.port
+        raise AssertionError(
+            f"'{name}' at {host}:{port} expected {count} connection(s), got {_count}"
         )
     LOG.debug(_count)
 
