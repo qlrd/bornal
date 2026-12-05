@@ -8,6 +8,9 @@ from .logger import LOG
 __all__ = [
     "COINBASE_MATURITY",
     "BASE_COINBASE_SUBSIDY",
+    "assert_balance_eq",
+    "assert_balance_ge",
+    "assert_balance_le",
     "assert_block_count",
     "assert_chain",
     "assert_connection_count",
@@ -300,3 +303,21 @@ def assert_wallet_info(backend, name: str = "bornal-wallet", watchonly: bool = F
         raise AssertionError(f"Expected a {kind} wallet, got {res}")
     if res["scanning"]:
         raise AssertionError(f"Wallet still scanning: {res['scanning']}")
+
+
+def assert_balance_eq(backend: Backend, expected: int | float):
+    res = backend.client.get_balance()
+    if res != expected:
+        raise AssertionError(f"Expected balance == {expected}, got {res}")
+
+
+def assert_balance_ge(backend: Backend, expected: int | float):
+    res = backend.client.get_balance()
+    if not (res >= expected):
+        raise AssertionError(f"Expected balance >= {expected}, got {res}")
+
+
+def assert_balance_le(backend: Backend, expected: int | float):
+    res = backend.client.get_balance()
+    if not (res <= expected):
+        raise AssertionError(f"Expected balance <= {expected}, got {res}")
