@@ -9,6 +9,9 @@ from bornal.plugins.bitcoind import UNSPENDABLE_ADDRESS
 from bornal.client import ClientError
 from bornal.node import make_backend
 from bornal.testing import (
+    assert_balance_eq,
+    assert_balance_ge,
+    assert_balance_le,
     assert_connection_count,
     assert_finalized,
     assert_mempool_accepts,
@@ -314,3 +317,35 @@ def test_assert_send_rawtx_rejects(run_backend, spy_popen, spy_rpc):
         assert_send_rawtx_accepts(node, TX)
     with pytest.raises(AssertionError, match="Rejection should match"):
         assert_send_rawtx_rejects(node, TX, "bad-txns-in-belowout")
+
+
+def test_assert_balance_eq(run_backend, spy_popen, spy_rpc):
+    node = run_backend("bitcoin-core")
+    create_wallet(node, "alice", True, IMPORT)
+    assert_balance_eq(node, 0)
+    assert _called_as(spy_rpc, "getbalance") == []
+
+
+def test_assert_balance_eq_mismatch(run_backend, spy_popen, spy_rpc):
+    node = run_backend("bitcoin-core")
+    create_wallet(node, "alice", True, IMPORT)
+    with pytest.raises(AssertionError, match="Expected balance == 1, got 0"):
+        assert_balance_eq(node, 1)
+
+
+def test_assert_balance_ge(run_backend, spy_popen, spy_rpc):
+    node = run_backend("bitcoin-core")
+    create_wallet(node, "alice", True, IMPORT)
+    assert_balance_ge(node, 0)
+    assert_balance_ge(node, -1)
+    with pytest.raises(AssertionError, match="Expected balance >= 1, got 0"):
+        assert_balance_ge(node, 1)
+
+
+def test_assert_balance_le(run_backend, spy_popen, spy_rpc):
+    node = run_backend("bitcoin-core")
+    create_wallet(node, "alice", True, IMPORT)
+    assert_balance_le(node, 0)
+    assert_balance_le(node, 1)
+    with pytest.raises(AssertionError, match="Expected balance <= -1, got 0"):
+        assert_balance_le(node, -1)
