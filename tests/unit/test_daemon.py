@@ -39,6 +39,29 @@ def test_compiler_build_flag_default():
     assert Compiler.build_flag is None
 
 
+@pytest.mark.parametrize(
+    "prefix, tags, latest, ref",
+    [
+        ("v", ["v30.2", "v29.1", "v31.0rc1"], "30.2", "v30.2"),
+        ("", ["1.6.2", "1.10.0", "1.9.3"], "1.10.0", "1.10.0"),
+    ],
+)
+def test_tag_prefix(monkeypatch, prefix, tags, latest, ref):
+    asked = []
+
+    def ls_remote_tags(repo, pattern):
+        asked.append(pattern)
+        return tags
+
+    monkeypatch.setattr(daemon.Git, "ls_remote_tags", staticmethod(ls_remote_tags))
+    compiler = daemon.get("bitcoin-core")
+    monkeypatch.setattr(compiler, "tag_prefix", prefix)
+    assert compiler.resolve_revision("latest") == latest
+    assert asked == [prefix + "[0-9]*"]
+    assert compiler.git_ref(latest) == ref
+    assert compiler.git_ref("master") == "master"
+
+
 def test_export_core_path(paths):
     env = daemon.get("bitcoin-core").env(paths)
     assert env["BITCOIN_CORE_PATH"] == paths.binaries_dir

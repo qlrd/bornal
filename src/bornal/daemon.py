@@ -72,15 +72,18 @@ class Compiler(ABC):
     build_meta = None
     """Metadata for built cache"""
 
+    tag_prefix = "v"
+    """What the project puts before a release number in its tags
+    (``v30.2``); empty for bare tags (``1.6.2``)"""
+
     @abstractmethod
     # Extra ``options`` are compiler-specific; ignore the ones you don't know
     # (accept ``**_``)
     def ensure(self, paths, *, force=False, **options) -> str:
         """Make the compiled binary available under ``paths.binaries_dir``."""
 
-    @staticmethod
-    def git_ref(rev):
-        return f"v{rev}" if rev[:1].isdigit() else rev
+    def git_ref(self, rev):
+        return f"{self.tag_prefix}{rev}" if rev[:1].isdigit() else rev
 
     def _depends_on(self, attr):
         val = getattr(self, attr)
@@ -129,8 +132,8 @@ class Compiler(ABC):
 
     def get_latest_revision(self):
         versions = []
-        for tag in Git.ls_remote_tags(self.repo, "v[0-9]*"):
-            parts = tag.lstrip("v").split(".")
+        for tag in Git.ls_remote_tags(self.repo, f"{self.tag_prefix}[0-9]*"):
+            parts = tag.removeprefix(self.tag_prefix).split(".")
             if parts and all(p.isdigit() for p in parts):
                 versions.append(tuple(int(p) for p in parts))
         if not versions:
