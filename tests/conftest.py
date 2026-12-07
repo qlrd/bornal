@@ -435,12 +435,14 @@ class MockedSpyBuild:
             binary = argv[argv.index("--bin") + 1] if "--bin" in argv else "electrs"
             self._setup(os.path.join(cwd, "target", "release"), binary)
 
-    def clone(self, repo, dest, branch=None, depth=None):
+    def clone(self, repo, dest, branch=None, depth=None, recurse_submodules=False):
         argv = ["git", "clone"]
         if depth:
             argv += ["--depth", str(depth)]
         if branch:
             argv += ["--branch", branch]
+        if recurse_submodules:
+            argv.append("--recurse-submodules")
         argv += [repo, dest]
         self.calls.append(argv)
         os.makedirs(dest, exist_ok=True)
