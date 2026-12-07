@@ -37,6 +37,7 @@ from bornal.plugins.bitcoind import UNSPENDABLE_ADDRESS
 from bornal.testing import (
     BASE_COINBASE_SUBSIDY,
     COINBASE_MATURITY,
+    assert_balance_ge,
     assert_block_count,
     assert_chain,
     assert_wallet_info,
@@ -104,7 +105,7 @@ def test_003_fund_alice(alice, bob, state):
     assert_block_count(bob, COINBASE_MATURITY + 1)
     wait_wallet_synced(alice)
     balance = alice.client.get_balance()
-    assert balance >= BASE_COINBASE_SUBSIDY, f"alice balance too low: {balance}"
+    assert_balance_ge(alice, BASE_COINBASE_SUBSIDY)
     state["alice_balance"] = balance
 
 
