@@ -133,9 +133,9 @@ class IntegrationTest(ABC):
         self.set_test_params()
         for index, (name, kwargs) in enumerate(self._declared):
             _datadir = os.path.join(self._data_dir, "%s%d" % (name, index))
-            if name == "electrs":
-                # test could use his own "bitcoin" impl backend to use with
-                # electrs. A smooth strategy to manage many backends is to use
+            if hasattr(get(name).daemon_class, "attach_bitcoind"):
+                # an indexer (electrs, frigate) rides on a "bitcoin" impl
+                # backend. A smooth strategy to manage many backends is to use
                 # already declared bitcoin imple and shift its index on backends
                 # and `add_backend("electrs")` need a previous `add_backend("bitcoin-core")`
                 kwargs = dict(kwargs)
@@ -145,10 +145,10 @@ class IntegrationTest(ABC):
                     raise ValueError("Bitcoin implementation cannot be None")
                 if bitcoin_impl.daemon.binary_name != "bitcoind":
                     raise ValueError(
-                        f"Bornal do not support yet electrs+{bitcoin_impl.daemon.binary_name}"
+                        f"Bornal do not support yet {name}+{bitcoin_impl.daemon.binary_name}"
                     )
                 node = make_backend(
-                    "electrs", self._binaries_dir, _datadir, self._log, **kwargs
+                    name, self._binaries_dir, _datadir, self._log, **kwargs
                 )
                 node.daemon.attach_bitcoind(bitcoin_impl.daemon)
             else:
@@ -162,7 +162,7 @@ class IntegrationTest(ABC):
         """Start every backend then run `run_test`; if either raises, stop ones
         already up and re-raise"""
         try:
-            # a bitcoin impl is up before the electrs on it
+            # a bitcoin impl is up before the indexer on it
             for node in self.backends:
                 node.start()
             self.run_test()
