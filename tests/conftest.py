@@ -454,7 +454,7 @@ class _MockElectrumSock:
 
     def __init__(self, spy):
         self._spy = spy
-        self._buffer = io.BytesIO()
+        self._replies = []
 
     def __enter__(self):
         return self
@@ -463,10 +463,16 @@ class _MockElectrumSock:
         return False
 
     def sendall(self, data):
-        self._buffer = io.BytesIO(self._spy.respond(data))
+        self._replies += [self._spy.respond(line) for line in data.splitlines()]
+
+    def readline(self):
+        return self._replies.pop(0) if self._replies else b""
+
+    def close(self):
+        pass
 
     def makefile(self, mode):
-        return self._buffer
+        return self
 
 
 class MockedSpyElectrumRpc:
@@ -488,6 +494,7 @@ class MockedSpyElectrumRpc:
         self.payloads = []
         self.down = False
         self.raw_response = None
+        self.id_shift = {}
 
     def __call__(self, address, timeout=None):
         if self.down:
@@ -502,7 +509,10 @@ class MockedSpyElectrumRpc:
         if self.raw_response is not None:
             return self.raw_response
         if method in self.stored:
-            body = {"id": payload["id"], "result": self.stored[method]}
+            body = {
+                "id": payload["id"] + self.id_shift.get(method, 0),
+                "result": self.stored[method],
+            }
         else:
             body = {
                 "id": payload["id"],
