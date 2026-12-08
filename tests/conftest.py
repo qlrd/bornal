@@ -16,7 +16,7 @@ from bornal.client import Client
 from bornal.daemon import Daemon
 from bornal.git import Git
 from bornal.paths import Paths
-from bornal.plugins import bitcoind, electrs, floresta
+from bornal.plugins import bitcoind, electrs, floresta, frigate
 from bornal.plugins.bitcoind import BitcoindDaemon
 from bornal.node import make_backend
 from bornal.testing import COINBASE_MATURITY, BASE_COINBASE_SUBSIDY
@@ -434,6 +434,11 @@ class MockedSpyBuild:
         elif argv[:2] == ["cargo", "build"]:
             binary = argv[argv.index("--bin") + 1] if "--bin" in argv else "electrs"
             self._setup(os.path.join(cwd, "target", "release"), binary)
+        elif os.path.basename(argv[0]) == "gradlew":
+            # frigate's jpackage image: the launcher sits in its bin/
+            image = os.path.join(cwd, "build", "jpackage", "frigate")
+            self._setup(os.path.join(image, "bin"), "frigate")
+            os.makedirs(os.path.join(image, "lib", "app"))
 
     def clone(self, repo, dest, branch=None, depth=None, recurse_submodules=False):
         argv = ["git", "clone"]
@@ -608,6 +613,13 @@ def spy_build(monkeypatch):
     monkeypatch.setattr(floresta, "run", spy.run)
     monkeypatch.setattr(
         floresta.FlorestaCompiler, "get_latest_revision", lambda self: "0.9.1"
+    )
+    monkeypatch.setattr(frigate.FrigateCompiler, "check_jdk", lambda self: None)
+    monkeypatch.setattr(frigate.FrigateCompiler, "on_path", lambda self: None)
+    monkeypatch.setattr(frigate, "check_installed", lambda *a: None)
+    monkeypatch.setattr(frigate, "run", spy.run)
+    monkeypatch.setattr(
+        frigate.FrigateCompiler, "get_latest_revision", lambda self: "1.6.2"
     )
     return spy
 
@@ -884,6 +896,34 @@ def spy_floresta_electrum(monkeypatch):
             "blockchain.scripthash.listunspent": [],
             "blockchain.transaction.get": "02" * 10,
             "blockchain.transaction.broadcast": "11" * 32,
+        }
+    )
+    monkeypatch.setattr("socket.create_connection", spy)
+    return spy
+
+
+@pytest.fixture
+def frigate_compiler():
+    """The frigate compiler plugin"""
+    return frigate.FrigateCompiler()
+
+
+@pytest.fixture
+def frigate_daemon(tmp_path, backend_daemon):
+    """A frigate daemon wired to ``backend_daemon`` but not started"""
+    return frigate.FrigateDaemon(
+        "/bin", str(tmp_path / "f"), port=50001, bitcoind=backend_daemon
+    )
+
+
+@pytest.fixture
+def spy_frigate_electrum(monkeypatch):
+    """Spy frigate's Electrum TCP transport"""
+    spy = MockedSpyElectrumRpc(
+        responses={
+            "server.version": ["Frigate 1.6.2", "1.4"],
+            "server.features": {"server_version": "Frigate 1.6.2"},
+            "blockchain.relayfee": 0.00001,
         }
     )
     monkeypatch.setattr("socket.create_connection", spy)
