@@ -1,7 +1,6 @@
 # bornal
 
-It scaffolds some test structure in a jekyll-like style and lets `pytest` know
-how to build bitcoin regtest daemons from source:
+It lets `pytest` know how to build bitcoin regtest daemons from source:
 
 > The philosophy is not to rely on pre-built binaries for bitcoin reference and
 community implementations (not because we cannot verify them locally or on CI,
@@ -11,6 +10,7 @@ compilation built for the test's purpose**).
 - `bitcoind`
 - `electrs`
 - `florestad` and `floresta-electrum`
+- `frigate` (needs a JDK >= 25 to build)
 - `btcd` (TODO)
 - `utreexod` (TODO)
 - `lianad` (TODO)
