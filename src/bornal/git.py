@@ -33,13 +33,17 @@ class Git:
         return Git(path)
 
     @staticmethod
-    def clone(repo, dest, branch=None, depth=None):
-        """Clone ``repo`` into ``dest``"""
+    def clone(repo, dest, branch=None, depth=None, recurse_submodules=False):
+        """Clone ``repo`` into ``dest``, submodules included when asked"""
         argv = ["git", "clone"]
         if depth:
             argv += ["--depth", str(depth)]
         if branch:
             argv += ["--branch", branch]
+        if recurse_submodules:
+            argv.append("--recurse-submodules")
+            if depth:
+                argv.append("--shallow-submodules")
         argv += [repo, dest]
         _exec(argv)
         return dest

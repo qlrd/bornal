@@ -11,6 +11,12 @@ from bornal.plugins.bitcoind import BitcoindDaemon
 from bornal.plugins.electrs import ElectrsClient, ElectrsCompiler, ElectrsDaemon
 
 
+_NULL_ID_ERROR = (
+    b'{"jsonrpc": "2.0", "id": null,'
+    b' "error": {"code": -32700, "message": "Parse error"}}\n'
+)
+
+
 def test_register():
     registred = daemon.registry()
     assert "electrs" in registred
@@ -127,6 +133,14 @@ def test_client(electrs_client, spy_electrum):
     assert "server.ping" in spy_electrum.calls
 
 
+def test_client_handshake(electrs_client, spy_electrum):
+    electrs_client.get_tip()
+    assert spy_electrum.calls == ["server.version", "blockchain.headers.subscribe"]
+    assert spy_electrum.payloads[0]["params"] == ["bornal", "1.4"]
+    electrs_client.server_version()
+    assert spy_electrum.calls[2:] == ["server.version"]
+
+
 def test_client_helper(electrs_client):
     assert electrs_client.server_version() == ["electrs/0.10.10", "1.4"]
     assert electrs_client.banner() == "mocked electrs"
@@ -157,6 +171,58 @@ def test_invalid_response(electrs_client, spy_electrum):
     spy_electrum.raw_response = b"not json\n"
     with pytest.raises(ClientError, match="invalid response"):
         electrs_client.call("server.ping")
+
+
+def test_handshake_error(electrs_client, spy_electrum):
+    del spy_electrum.stored["server.version"]
+    with pytest.raises(ClientError, match="handshake failed"):
+        electrs_client.get_tip()
+    assert spy_electrum.calls == ["server.version"]
+
+
+def test_handshake_uses_own_id(electrs_client, spy_electrum):
+    electrs_client.get_tip()
+    handshake, request = spy_electrum.payloads
+    assert handshake["id"] != request["id"]
+
+
+def test_reply_id_mismatch(electrs_client, spy_electrum):
+    spy_electrum.id_shift = {"server.version": 1}
+    with pytest.raises(ClientError, match="does not match server.version"):
+        electrs_client.get_tip()
+    assert spy_electrum.calls == ["server.version"]
+
+
+def test_request_reply_id_mismatch(electrs_client, spy_electrum):
+    spy_electrum.id_shift = {"blockchain.headers.subscribe": 1}
+    with pytest.raises(ClientError, match="does not match blockchain"):
+        electrs_client.get_tip()
+    assert spy_electrum.calls == ["server.version", "blockchain.headers.subscribe"]
+
+
+def test_handshake_null_id_error(electrs_client, spy_electrum):
+    spy_electrum.raw_response = _NULL_ID_ERROR
+    with pytest.raises(ClientError, match="handshake failed.*Parse error"):
+        electrs_client.get_tip()
+    assert spy_electrum.calls == ["server.version"]
+
+
+def test_request_null_id_error(electrs_client, spy_electrum):
+    spy_electrum.raw_response = _NULL_ID_ERROR
+    with pytest.raises(ClientError, match="rpc server.version error.*Parse error"):
+        electrs_client.call("server.version")
+
+
+def test_null_id_rejected_result(electrs_client, spy_electrum):
+    spy_electrum.raw_response = b'{"jsonrpc": "2.0", "id": null, "result": 1}\n'
+    with pytest.raises(ClientError, match="does not match"):
+        electrs_client.call("server.version")
+
+
+def test_invalid_reply(electrs_client, spy_electrum):
+    spy_electrum.raw_response = b"[]\n"
+    with pytest.raises(ClientError, match="invalid response"):
+        electrs_client.call("server.version")
 
 
 def test_make_node_electrs(spy_popen, spy_electrum, tmp_path):

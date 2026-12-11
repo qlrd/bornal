@@ -15,6 +15,7 @@ bornal = "bornal:main"
 bitcoin-core = "bornal.plugins.bitcoind:CoreCompiler"
 electrs = "bornal.plugins.electrs:ElectrsCompiler"
 floresta = "bornal.plugins.floresta:FlorestaCompiler"
+frigate = "bornal.plugins.frigate:FrigateCompiler"
 
 [project.entry-points.pytest11]
 bornal = "bornal.fixtures"
@@ -111,12 +112,13 @@ ref = "test-cov"
 
 [tool.poe.tasks.example]
 help = "run example"
-cmd = "pytest --nproc ${nproc} --build-bitcoin ${bitcoin} ${electrs:+--build-electrs ${electrs}} ${floresta:+--build-floresta ${floresta}} ${debug:+--show-capture all --capture tee-sys} ${wallet:+--wallet} ${test:+examples/test_${test}.py}"
+cmd = "pytest --nproc ${nproc} --build-bitcoin ${bitcoin} ${electrs:+--build-electrs ${electrs}} ${floresta:+--build-floresta ${floresta}} ${frigate:+--build-frigate ${frigate}} ${debug:+--show-capture all --capture tee-sys} ${wallet:+--wallet} ${test:+examples/test_${test}.py}"
 args = [
     { name = "nproc", options = ["--nproc", "-j"], type = "integer", default = 8 },
     { name = "bitcoin", options = ["--bitcoin", "-B"], default = "latest"},
     { name = "electrs", options = ["--electrs", "-E"], help = "also build electrs at this revision (e.g. latest): required by examples/electrs"},
     { name = "floresta", options = ["--floresta", "-F"], help = "also build floresta at this revision (e.g. latest): required by examples/floresta"},
+    { name = "frigate", options = ["--frigate", "-G"], help = "also build frigate at this revision (e.g. latest): required by examples/test_frigate.py"},
     { name = "wallet", options = ["--wallet", "-W"], type = "boolean", help = "have wallet support or not"},
     { name = "debug", options = ["--debug", "-d"], type = "boolean", help = "many verbose output"},
     { name = "test", options = ["--test", "-t"], help = "example path under examples/ (e.g. test_chain_check.py or electrs)"}

@@ -61,7 +61,11 @@ class Client(BaseClient):
 
 
 class ElectrumClient(BaseClient):
-    """General Electrum-protocol JSON-RPC client for Electrs and Floresta"""
+    """General Electrum-protocol JSON-RPC client for Electrs, Floresta and
+    Frigate"""
+
+    CLIENT_NAME = "bornal"
+    PROTOCOL = "1.4"
 
     @property
     def jsonrpc_version(self) -> str:
@@ -77,22 +81,49 @@ class ElectrumClient(BaseClient):
 
     def on_call(self, method, payload) -> dict[str, Any]:
         """Send ``payload`` as one line over TCP."""
+
         try:
             with socket.create_connection(
                 (self._host, self._port), timeout=self.TIMEOUT
             ) as sock:
-                sock.sendall(json.dumps(payload).encode() + b"\n")
                 with sock.makefile("rb") as reader:
-                    raw = reader.readline()
+                    if method != "server.version":
+                        self._id += 1
+                        greetings = {
+                            **payload,
+                            "id": self._id,
+                            "method": "server.version",
+                            "params": [self.CLIENT_NAME, self.PROTOCOL],
+                        }
+                        reply = self._send_and_reply(sock, reader, method, greetings)
+                        if reply.get("error"):
+                            raise ClientError(
+                                "rpc %s: handshake failed: %s"
+                                % (method, reply["error"])
+                            )
+                    return self._send_and_reply(sock, reader, method, payload)
         except OSError as exc:
             raise ClientError("rpc %s unreachable: %s" % (method, exc)) from exc
 
+    def _send_and_reply(self, sock, reader, method, message) -> dict[str, Any]:
+        sock.sendall(json.dumps(message).encode() + b"\n")
+        raw = reader.readline()
         if not raw:
             raise ClientError("rpc %s: connection closed" % method)
         try:
-            return json.loads(raw)
+            body = json.loads(raw)
         except ValueError as exc:
             raise ClientError("rpc %s: invalid response" % method) from exc
+        if not isinstance(body, dict):
+            raise ClientError("rpc %s: invalid response" % method)
+        if body.get("id") is None and body.get("error"):
+            return body
+        if body.get("id") != message["id"]:
+            raise ClientError(
+                "rpc %s: reply does not match %s request id %r"
+                % (method, message["method"], message["id"])
+            )
+        return body
 
     def is_up(self) -> bool:
         """Whether the electrum server answers a trivial call."""
