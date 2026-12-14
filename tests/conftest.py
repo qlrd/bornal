@@ -17,7 +17,7 @@ from bornal.client import Client, ClientError, SocketClient
 from bornal.daemon import Daemon
 from bornal.git import Git
 from bornal.paths import Paths
-from bornal.plugins import bitcoind, electrs, floresta
+from bornal.plugins import bitcoind, electrs, floresta, liana
 from bornal.plugins.bitcoind import BitcoindDaemon
 from bornal.node import make_backend
 from bornal.testing import COINBASE_MATURITY, BASE_COINBASE_SUBSIDY
@@ -678,6 +678,11 @@ def spy_build(monkeypatch):
     monkeypatch.setattr(
         floresta.FlorestaCompiler, "get_latest_revision", lambda self: "0.9.1"
     )
+    monkeypatch.setattr(liana.LianaCompiler, "check_compiler", lambda self, *a: None)
+    monkeypatch.setattr(liana.LianaCompiler, "on_path", lambda self: None)
+    monkeypatch.setattr(liana, "check_installed", lambda *a: None)
+    monkeypatch.setattr(liana, "run", spy.run)
+    monkeypatch.setattr(liana.LianaCompiler, "get_latest_revision", lambda self: "16.0")
     return spy
 
 
@@ -826,6 +831,12 @@ def spy_floresta_rpc(monkeypatch):
     )
     monkeypatch.setattr("urllib.request.urlopen", spy)
     return spy
+
+
+@pytest.fixture
+def liana_compiler():
+    """The liana compiler plugin"""
+    return liana.LianaCompiler()
 
 
 @pytest.fixture

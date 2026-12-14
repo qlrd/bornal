@@ -15,6 +15,7 @@ bornal = "bornal:main"
 bitcoin-core = "bornal.plugins.bitcoind:CoreCompiler"
 electrs = "bornal.plugins.electrs:ElectrsCompiler"
 floresta = "bornal.plugins.floresta:FlorestaCompiler"
+liana = "bornal.plugins.liana:LianaCompiler"
 
 [project.entry-points.pytest11]
 bornal = "bornal.fixtures"
