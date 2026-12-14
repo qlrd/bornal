@@ -6,7 +6,7 @@ import urllib.request
 
 from bornal.client.base import ClientError, BaseClient
 
-__all__ = ["Client", "ElectrumClient"]
+__all__ = ["Client", "ElectrumClient", "SocketClient"]
 
 
 class Client(BaseClient):
@@ -115,3 +115,55 @@ class ElectrumClient(BaseClient):
 
     def estimate_fee(self, blocks=1):
         return self.call("blockchain.estimatefee", blocks)
+
+
+class SocketClient(BaseClient):
+    """JSON-RPC 2.0 client over a Unix socket for lianad's. The reply has no
+    terminator, so it is read until then."""
+
+    CHUNK_SIZE = 4096
+
+    def __init__(self, socket_path, log=None):
+        super().__init__(host=None, port=None, log=log)
+        self._socket_path = socket_path
+
+    @property
+    def socket_path(self) -> str:
+        return self._socket_path
+
+    @property
+    def jsonrpc_version(self) -> str:
+        return "2.0"
+
+    @property
+    def requires_auth(self):
+        return False
+
+    @property
+    def url(self) -> str:
+        return "unix://%s" % self._socket_path
+
+    def on_call(self, method, payload) -> dict[str, Any]:
+        """Send ``payload``, read the reply"""
+        chunks = []
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                sock.settimeout(self.TIMEOUT)
+                sock.connect(self._socket_path)
+                sock.sendall(json.dumps(payload).encode() + b"\n")
+                sock.shutdown(socket.SHUT_WR)
+                while True:
+                    chunk = sock.recv(SocketClient.CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+        except OSError as exc:
+            raise ClientError("rpc %s unreachable: %s" % (method, exc)) from exc
+
+        raw = b"".join(chunks)
+        if not raw:
+            raise ClientError("rpc %s: connection closed" % method)
+        try:
+            return json.loads(raw)
+        except ValueError as exc:
+            raise ClientError("rpc %s: invalid response" % method) from exc
