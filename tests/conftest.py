@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import socket
 import sys
 import urllib.error
 from subprocess import TimeoutExpired
@@ -12,7 +13,7 @@ import pytest
 
 import runpy
 
-from bornal.client import Client
+from bornal.client import Client, ClientError, SocketClient
 from bornal.daemon import Daemon
 from bornal.git import Git
 from bornal.paths import Paths
@@ -45,6 +46,19 @@ class MockClient(Client):
     def name(self) -> str:
         """It do not force any type of node, just warn on linters"""
         return self._name
+
+
+class MockSocketClient(SocketClient):
+    @property
+    def name(self) -> str:
+        return "mockd"
+
+    def is_up(self) -> bool:
+        try:
+            self.call("ping")
+            return True
+        except ClientError:
+            return False
 
 
 class MockDaemon(Daemon):
@@ -509,6 +523,73 @@ class MockedSpyElectrumRpc:
         return json.dumps(body).encode() + b"\n"
 
 
+class _MockSocketClient:
+    def __init__(self, spy):
+        self._spy = spy
+        self._request = b""
+        self._reply = io.BytesIO()
+        self._eof = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def settimeout(self, timeout):
+        self._spy.timeouts.append(timeout)
+
+    def connect(self, path):
+        self._spy.paths.append(path)
+        if self._spy.down:
+            raise FileNotFoundError(2, "No such file or directory")
+
+    def sendall(self, data):
+        self._request += data
+        if self._request.endswith(b"\n"):
+            self._reply = io.BytesIO(self._spy.respond(self._request))
+
+    def shutdown(self, how):
+        self._eof = True
+
+    def recv(self, size):
+        chunk = self._reply.read(min(size, self._spy.chunk_size))
+        if chunk or self._eof:
+            return chunk
+        raise TimeoutError("timed out")
+
+
+class MockedSpySocketClient:
+    def __init__(self, responses=None):
+        self.stored = dict(responses or {})
+        self.calls = []
+        self.payloads = []
+        self.paths = []
+        self.timeouts = []
+        self.down = False
+        self.raw_response = None
+        self.chunk_size = 4096
+
+    def __call__(self, family=socket.AF_INET, *args, **kwargs):
+        if family != socket.AF_UNIX:
+            return socket.socket(family, *args, **kwargs)
+        return _MockSocketClient(self)
+
+    def respond(self, data):
+        payload = json.loads(data)
+        method = payload["method"]
+        self.calls.append(method)
+        self.payloads.append(payload)
+        if self.raw_response is not None:
+            return self.raw_response
+        body = {"jsonrpc": "2.0", "id": payload["id"]}
+        if method in self.stored:
+            body["result"] = self.stored[method]
+        else:
+            body["error"] = {"code": -32601, "message": "Method not found"}
+        return json.dumps(body).encode()
+
+
 class MockPytestConfig:
     """Minimal config for pytest"""
 
@@ -606,6 +687,20 @@ def spy_electrum(monkeypatch):
     spy = MockedSpyElectrumRpc()
     monkeypatch.setattr("socket.create_connection", spy)
     return spy
+
+
+@pytest.fixture
+def spy_socket(monkeypatch):
+    """Spy the socket so socket client tests can assert calls"""
+    spy = MockedSpySocketClient(responses={"ping": None})
+    monkeypatch.setattr("socket.socket", spy)
+    return spy
+
+
+@pytest.fixture
+def socket_client(spy_socket):
+    """A ``SocketClient`` over the mocked Unix socket transport"""
+    return MockSocketClient("/tmp/mockd_rpc")
 
 
 @pytest.fixture
