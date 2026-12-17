@@ -5,7 +5,7 @@ import urllib.error
 
 import pytest
 
-from bornal.client import ClientError, ElectrumClient
+from bornal.client import ClientError, ElectrumClient, SocketClient
 from bornal.plugins.electrs import ElectrsClient
 from bornal.plugins.bitcoind import BitcoindClient
 from bornal.plugins.floresta import FlorestaClient, FlorestaElectrumClient
@@ -179,3 +179,49 @@ def test_requires_auth():
     assert BitcoindClient(**host).requires_auth
     assert not FlorestaClient(**host).requires_auth
     assert not ElectrsClient(**host).requires_auth
+
+
+def test_unix_client_abstract():
+    with pytest.raises(TypeError, match="abstract method"):
+        _ = SocketClient("/tmp/mockd_rpc")
+
+
+def test_unix_client(socket_client, spy_socket):
+    assert socket_client.url == "unix:///tmp/mockd_rpc"
+    assert not socket_client.requires_auth
+    assert socket_client.call("ping") is None
+    assert spy_socket.paths == ["/tmp/mockd_rpc"]
+    assert spy_socket.timeouts == [socket_client.TIMEOUT]
+    assert spy_socket.payloads == [
+        {"jsonrpc": "2.0", "id": 0, "method": "ping", "params": []}
+    ]
+
+
+def test_unix_client_reads_until_hang_up(socket_client, spy_socket):
+    spy_socket.stored["getinfo"] = {"version": "16.0.0", "block_height": 101}
+    spy_socket.chunk_size = 7
+    assert socket_client.call("getinfo") == {"version": "16.0.0", "block_height": 101}
+
+
+def test_unix_client_error(socket_client):
+    with pytest.raises(ClientError, match="Method not found"):
+        socket_client.call("nope")
+
+
+def test_unix_client_down(socket_client, spy_socket):
+    spy_socket.down = True
+    with pytest.raises(ClientError, match="unreachable"):
+        socket_client.call("ping")
+    assert not socket_client.is_up()
+
+
+def test_unix_client_connection_closed(socket_client, spy_socket):
+    spy_socket.raw_response = b""
+    with pytest.raises(ClientError, match="connection closed"):
+        socket_client.call("ping")
+
+
+def test_unix_client_invalid_response(socket_client, spy_socket):
+    spy_socket.raw_response = b"not json"
+    with pytest.raises(ClientError, match="invalid response"):
+        socket_client.call("ping")
