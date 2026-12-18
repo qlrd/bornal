@@ -5,7 +5,9 @@ import pytest
 from bornal import daemon
 from bornal.daemon import CompilerError
 from bornal.plugins import liana
-from bornal.plugins.liana import LianaCompiler
+from bornal.plugins.liana import LianaClient, LianaCompiler
+
+SOCKET = "/tmp/l/regtest/lianad_rpc"
 
 
 def test_register():
@@ -104,3 +106,75 @@ def test_export_liana_path(paths):
     env = daemon.get("liana").env(paths)
     assert env["LIANA_PATH"] == paths.binaries_dir
     assert env["LIANAD"] == os.path.join(paths.binaries_dir, "lianad")
+
+
+def test_client(spy_liana_rpc):
+    client = LianaClient(SOCKET)
+    assert client.name == "liana"
+    assert client.url == "unix://%s" % SOCKET
+    assert client.is_up()
+    assert spy_liana_rpc.calls == ["getinfo"]
+    assert spy_liana_rpc.paths == [SOCKET]
+    spy_liana_rpc.down = True
+    assert not client.is_up()
+
+
+def test_client_helpers(spy_liana_rpc):
+    client = LianaClient(SOCKET)
+    outpoint = "%s:0" % ("11" * 32)
+    assert client.get_info()["network"] == "regtest"
+    assert client.get_new_address()["address"] == "bcrt1qliana"
+    assert client.list_addresses() == {"addresses": []}
+    assert client.list_coins() == {"coins": []}
+    assert client.create_spend({"bcrt1qdest": 10_000}, [outpoint], 2) == {
+        "psbt": "cHNidP8=",
+        "warnings": [],
+    }
+    assert client.update_spend("cHNidP8=") == {}
+    assert client.list_spend_txs() == {"spend_txs": []}
+    assert client.del_spend_tx("11" * 32) == {}
+    assert client.broadcast_spend("11" * 32) == {}
+    assert client.rbf_psbt("11" * 32, False)["psbt"] == "cHNidP8="
+    assert client.start_rescan(1_700_000_000) == {}
+    assert client.list_confirmed(0, 1_700_000_000, 10) == {"transactions": []}
+    assert client.list_transactions(["11" * 32]) == {"transactions": []}
+    assert client.create_recovery("bcrt1qdest", 2)["psbt"] == "cHNidP8="
+    assert client.stop() == {}
+    assert [p["params"] for p in spy_liana_rpc.payloads] == [
+        [],
+        [],
+        [0],
+        [],
+        [{"bcrt1qdest": 10_000}, [outpoint], 2],
+        ["cHNidP8="],
+        [],
+        ["11" * 32],
+        ["11" * 32],
+        ["11" * 32, False],
+        [1_700_000_000],
+        [0, 1_700_000_000, 10],
+        [["11" * 32]],
+        ["bcrt1qdest", 2],
+        [],
+    ]
+
+
+def test_client_sends_given_params(spy_liana_rpc):
+    client = LianaClient(SOCKET)
+    outpoint = "%s:0" % ("11" * 32)
+    client.list_addresses(5, 10)
+    client.list_coins(["confirmed"])
+    client.list_coins(None, [outpoint])
+    client.create_spend({"bcrt1qdest": 10_000}, [], 2, "bcrt1qchange")
+    client.list_spend_txs(["11" * 32])
+    client.rbf_psbt("11" * 32, True, 5)
+    client.create_recovery("bcrt1qdest", 2, 65535)
+    assert [p["params"] for p in spy_liana_rpc.payloads] == [
+        [5, 10],
+        [["confirmed"]],
+        [None, [outpoint]],
+        [{"bcrt1qdest": 10_000}, [], 2, "bcrt1qchange"],
+        [["11" * 32]],
+        ["11" * 32, True, 5],
+        ["bcrt1qdest", 2, 65535],
+    ]
