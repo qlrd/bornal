@@ -840,6 +840,32 @@ def liana_compiler():
 
 
 @pytest.fixture
+def spy_liana_rpc(monkeypatch):
+    """Spy lianad's Unix socket transport"""
+    spy = MockedSpySocketClient(
+        responses={
+            "getinfo": {"version": "16.0.0", "network": "regtest", "block_height": 0},
+            "getnewaddress": {"address": "bcrt1qliana", "derivation_index": 0},
+            "listaddresses": {"addresses": []},
+            "listcoins": {"coins": []},
+            "createspend": {"psbt": "cHNidP8=", "warnings": []},
+            "updatespend": {},
+            "listspendtxs": {"spend_txs": []},
+            "delspendtx": {},
+            "broadcastspend": {},
+            "rbfpsbt": {"psbt": "cHNidP8=", "warnings": []},
+            "startrescan": {},
+            "listconfirmed": {"transactions": []},
+            "listtransactions": {"transactions": []},
+            "createrecovery": {"psbt": "cHNidP8=", "warnings": []},
+            "stop": {},
+        }
+    )
+    monkeypatch.setattr("socket.socket", spy)
+    return spy
+
+
+@pytest.fixture
 def mocked_explicit_bin(monkeypatch):
     monkeypatch.setenv("BINARIES_DIR", "/explicit/bin")
     monkeypatch.setenv("INTEGRATION_TEMP_DIR", "/tmp/run")
