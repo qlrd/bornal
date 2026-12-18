@@ -559,6 +559,11 @@ class _MockSocketClient:
         raise TimeoutError("timed out")
 
 
+# socket.socket is mocked to the spy itself
+# it avoids some recursion
+_realsocket = socket.socket
+
+
 class MockedSpySocketClient:
     def __init__(self, responses=None):
         self.stored = dict(responses or {})
@@ -572,7 +577,7 @@ class MockedSpySocketClient:
 
     def __call__(self, family=socket.AF_INET, *args, **kwargs):
         if family != socket.AF_UNIX:
-            return socket.socket(family, *args, **kwargs)
+            return _realsocket(family, *args, **kwargs)
         return _MockSocketClient(self)
 
     def respond(self, data):
@@ -837,6 +842,32 @@ def spy_floresta_rpc(monkeypatch):
 def liana_compiler():
     """The liana compiler plugin"""
     return liana.LianaCompiler()
+
+
+@pytest.fixture
+def spy_liana_rpc(monkeypatch):
+    """Spy lianad's Unix socket transport"""
+    spy = MockedSpySocketClient(
+        responses={
+            "getinfo": {"version": "16.0.0", "network": "regtest", "block_height": 0},
+            "getnewaddress": {"address": "bcrt1qliana", "derivation_index": 0},
+            "listaddresses": {"addresses": []},
+            "listcoins": {"coins": []},
+            "createspend": {"psbt": "cHNidP8=", "warnings": []},
+            "updatespend": {},
+            "listspendtxs": {"spend_txs": []},
+            "delspendtx": {},
+            "broadcastspend": {},
+            "rbfpsbt": {"psbt": "cHNidP8=", "warnings": []},
+            "startrescan": {},
+            "listconfirmed": {"transactions": []},
+            "listtransactions": {"transactions": []},
+            "createrecovery": {"psbt": "cHNidP8=", "warnings": []},
+            "stop": {},
+        }
+    )
+    monkeypatch.setattr("socket.socket", spy)
+    return spy
 
 
 @pytest.fixture
