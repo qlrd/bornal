@@ -43,7 +43,7 @@ class BaseClient(ABC):
         | Literal["floresta"]
         | Literal["btcd"]
         | Literal["utreexo"]
-        | Literal["Liana"]
+        | Literal["liana"]
         | Literal["frigate"]
     ):
         """Name of client for inherited classes"""
