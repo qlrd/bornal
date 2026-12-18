@@ -47,6 +47,22 @@ def test_clone_failure_exits(tmp_path):
         Git.clone(str(tmp_path / "missing-source"), str(tmp_path / "out"))
 
 
+def test_clone_recurses_shallow_submodules(monkeypatch):
+    seen = []
+    monkeypatch.setattr("bornal.git._exec", seen.append)
+    Git.clone("https://example/repo", "out", branch="1.0", depth=1)
+    Git.clone("https://example/repo", "out", recurse_submodules=True)
+    Git.clone("https://example/repo", "out", depth=1, recurse_submodules=True)
+    assert "--recurse-submodules" not in seen[0]
+    assert seen[1][2:] == ["--recurse-submodules", "https://example/repo", "out"]
+    assert seen[2][2:6] == [
+        "--depth",
+        "1",
+        "--recurse-submodules",
+        "--shallow-submodules",
+    ]
+
+
 def test_ls_remote_tags_parses_tag_names(monkeypatch):
     out = "narcelio\trefs/tags/v30.2\nwashere\trefs/tags/v29.1"
     monkeypatch.setattr("bornal.git._exec", lambda argv: out)
