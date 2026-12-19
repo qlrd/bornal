@@ -960,3 +960,36 @@ def boost_prefixes(tmp_path, monkeypatch):
     monkeypatch.setattr(floresta, "SYSTEM_PREFIXES", [])
     make.brew = brew
     return make
+
+
+@pytest.fixture
+def utreexo_compiler():
+    """The utreexo compiler plugin"""
+    return utreexo.UtreexoCompiler()
+
+
+@pytest.fixture
+def utreexo_daemon(tmp_path):
+    """A utreexod daemon with a fixed rpc port, not started"""
+    return utreexo.UtreexoDaemon("/bin", str(tmp_path / "u"), port=18334)
+
+
+@pytest.fixture
+def spy_utreexo_rpc(monkeypatch):
+    """Spy the RPC transport of utreexod, enforcing its credentials"""
+    spy = MockedSpyRpc(
+        basic_auth=basic_auth_header(
+            utreexo.UtreexoDaemon.rpc_user, utreexo.UtreexoDaemon.rpc_password
+        ),
+        responses={
+            "uptime": 1797704556,
+            "getbestblockhash": "00" * 32,
+            "getblockhash": "00" * 32,
+            "getconnectioncount": 1,
+            "getutreexoroots": {"roots": None, "numleaves": 0},
+            "ping": None,
+            "stop": "btcd stopping.",
+        },
+    )
+    monkeypatch.setattr("urllib.request.urlopen", spy)
+    return spy
