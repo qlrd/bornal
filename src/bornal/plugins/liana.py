@@ -1,18 +1,21 @@
 import os
+import subprocess
 import tempfile
 
 from ..client import ClientError, SocketClient
-from ..daemon import Compiler, CompilerError, abort, run
+from ..daemon import Compiler, CompilerError, Daemon, abort, run
 from ..deps import check_installed
 from ..git import Git
 from ..logger import LOG
 
-__all__ = ["LianaClient", "LianaCompiler"]
+__all__ = ["LianaClient", "LianaCompiler", "LianaDaemon"]
 
 _NAME = "liana"
 _BINARY = "lianad"
 _REPO = "https://github.com/wizardsardine/liana"
 _BUILD_META = "lianad.build.json"
+_CONF_NAME = "config.toml"
+_SOCKET_NAME = "lianad_rpc"
 
 MIN_REVISION = (5, 0)
 
@@ -167,3 +170,89 @@ class LianaClient(SocketClient):
 
     def stop(self):
         return self.call("stop")
+
+
+class LianaDaemon(Daemon):
+    """Runs ``lianad`` on top of a running bitcoind"""
+
+    name = _NAME
+    client_class = LianaClient
+
+    def __init__(
+        self, *args, main_descriptor=None, bitcoind=None, poll_interval_secs=1, **kwargs
+    ):
+        super().__init__(*args, **kwargs)
+        self._main_descriptor = main_descriptor
+        self._bitcoind = bitcoind
+        self._poll_interval_secs = poll_interval_secs
+
+    @property
+    def binary_name(self) -> str:
+        return _BINARY
+
+    @property
+    def bitcoind(self):
+        return self._bitcoind
+
+    @property
+    def main_descriptor(self):
+        return self._main_descriptor
+
+    @property
+    def conf_file(self) -> str:
+        return os.path.join(self.datadir, _CONF_NAME)
+
+    @property
+    def rpc_socket(self) -> str:
+        return os.path.join(self.datadir, self.network, _SOCKET_NAME)
+
+    def attach_bitcoind(self, bitcoind):
+        self._bitcoind = bitcoind
+        return self
+
+    def make_client(self):
+        return LianaClient(self.rpc_socket, log=self._log)
+
+    def _conf(self) -> str:
+        backend = self._bitcoind
+        if backend is None:
+            raise RuntimeError(
+                "liana needs a bitcoind: pass bitcoind= or attach_bitcoind()"
+            )
+        if self._main_descriptor is None:
+            raise RuntimeError("liana needs a main_descriptor")
+        lines = [
+            'data_dir = "%s"' % self.datadir,
+            'log_level = "info"',
+            'main_descriptor = "%s"' % self._main_descriptor,
+            "",
+            "[bitcoin_config]",
+            'network = "%s"' % self.network,
+            "poll_interval_secs = %d" % self._poll_interval_secs,
+            "",
+            "[bitcoind_config]",
+            'addr = "%s:%d"' % (backend.host, backend.port),
+            'auth = "%s:%s"' % (backend.rpc_user, backend.rpc_password),
+        ]
+        return "\n".join(lines) + "\n"
+
+    def args(self) -> list:
+        return ["--conf", self.conf_file]
+
+    def start(self):
+        os.makedirs(self.datadir, exist_ok=True)
+        with open(self.conf_file, "w") as handle:
+            handle.write(self._conf())
+        return super().start()
+
+    def stop(self, timeout=30):
+        if self.is_running:
+            try:
+                self.make_client().stop()
+                self._process.wait(timeout=timeout)
+            except (ClientError, subprocess.TimeoutExpired) as exc:
+                self._log.warning("%s did not stop over rpc: %s", self.binary_name, exc)
+        super().stop(timeout)
+
+
+setattr(LianaCompiler, "daemon_class", LianaDaemon)
