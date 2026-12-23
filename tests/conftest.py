@@ -845,6 +845,17 @@ def liana_compiler():
 
 
 @pytest.fixture
+def liana_daemon(tmp_path, backend_daemon):
+    """A lianad wired to ``backend_daemon`` but not started"""
+    return liana.LianaDaemon(
+        "/bin",
+        str(tmp_path / "l"),
+        bitcoind=backend_daemon,
+        main_descriptor="wsh(mock)",
+    )
+
+
+@pytest.fixture
 def spy_liana_rpc(monkeypatch):
     """Spy lianad's Unix socket transport"""
     spy = MockedSpySocketClient(
