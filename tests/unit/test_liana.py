@@ -284,3 +284,67 @@ def test_make_backend(spy_popen, spy_liana_rpc, tmp_path, backend_daemon):
     finally:
         node.stop()
     assert spy_liana_rpc.calls[-1] == "stop"
+
+
+def test_integration_liana(spy_popen, spy_rpc, spy_liana_rpc, tmp_path, monkeypatch):
+
+    class CoreLiana(IntegrationTest):
+        def set_test_params(self):
+            self.add_backend("bitcoin-core")
+            self.add_backend("liana", main_descriptor=DESCRIPTOR)
+
+        def run_test(self):
+            pass
+
+    stopped = []
+    stop = Daemon.stop
+
+    def spy_stop(self, *args, **kwargs):
+        stopped.append(self.binary_name)
+        return stop(self, *args, **kwargs)
+
+    monkeypatch.setattr(Daemon, "stop", spy_stop)
+    test = CoreLiana("/bin", str(tmp_path))
+    test._on_set_test_params()
+    core, lianad = test.backends
+    assert lianad.daemon.bitcoind is core.daemon
+    assert lianad.daemon.main_descriptor == DESCRIPTOR
+
+    # bitcoind is up before lianad
+    test._on_run_test()
+    assert [p.argv[0] for p in spy_popen.processes] == ["/bin/bitcoind", "/bin/lianad"]
+    with open(lianad.daemon.conf_file) as handle:
+        assert 'addr = "127.0.0.1:%d"' % core.daemon.port in handle.read()
+
+    # and goes down after it
+    test._on_stop_test()
+    assert stopped == ["lianad", "bitcoind"]
+    assert spy_liana_rpc.calls[-1] == "stop"
+    assert "stop" not in spy_rpc.calls
+
+
+def test_integration_liana_with_core(spy_popen, tmp_path):
+    class MockedCoreLiana(IntegrationTest):
+        def set_test_params(self):
+            self.add_backend("bitcoin-core")
+            self.add_backend("bitcoin-core")
+            self.add_backend("liana", backend=0, main_descriptor=DESCRIPTOR)
+
+        def run_test(self):
+            pass
+
+    test = MockedCoreLiana("/bin", str(tmp_path))
+    test._on_set_test_params()
+    assert test.backends[2].daemon.bitcoind is test.backends[0].daemon
+
+
+def test_integration_liana_needs_some_backend(tmp_path):
+    class MockedLianaAlone(IntegrationTest):
+        def set_test_params(self):
+            self.add_backend("liana", main_descriptor=DESCRIPTOR)
+
+        def run_test(self):
+            pass
+
+    with pytest.raises(ValueError, match="cannot be None"):
+        MockedLianaAlone("/bin", str(tmp_path))._on_set_test_params()
