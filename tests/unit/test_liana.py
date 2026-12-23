@@ -3,11 +3,13 @@ import os
 import pytest
 
 from bornal import daemon
-from bornal.daemon import CompilerError
+from bornal.daemon import CompilerError, Daemon
+from bornal.node import IntegrationTest, make_backend
 from bornal.plugins import liana
-from bornal.plugins.liana import LianaClient, LianaCompiler
+from bornal.plugins.liana import LianaClient, LianaCompiler, LianaDaemon
 
 SOCKET = "/tmp/l/regtest/lianad_rpc"
+DESCRIPTOR = "wsh(mock)"
 
 
 def test_register():
@@ -178,3 +180,107 @@ def test_client_sends_given_params(spy_liana_rpc):
         ["11" * 32, True, 5],
         ["bcrt1qdest", 2, 65535],
     ]
+
+
+def test_require_bitcoind(spy_popen, tmp_path):
+    lianad = LianaDaemon("/bin", str(tmp_path), main_descriptor=DESCRIPTOR)
+    with pytest.raises(RuntimeError, match="needs a bitcoind"):
+        lianad.start()
+    assert spy_popen.processes == []
+
+
+def test_require_descriptor(spy_popen, tmp_path, backend_daemon):
+    lianad = LianaDaemon("/bin", str(tmp_path), bitcoind=backend_daemon)
+    with pytest.raises(RuntimeError, match="needs a main_descriptor"):
+        lianad.start()
+    assert spy_popen.processes == []
+
+
+def test_start_writes_conf(spy_popen, backend_daemon, liana_daemon):
+    liana_daemon.start()
+    assert spy_popen.processes[0].argv == [
+        "/bin/lianad",
+        "--conf",
+        liana_daemon.conf_file,
+    ]
+    with open(liana_daemon.conf_file) as handle:
+        conf = handle.read().splitlines()
+    assert conf == [
+        'data_dir = "%s"' % liana_daemon.datadir,
+        'log_level = "info"',
+        'main_descriptor = "wsh(mock)"',
+        "",
+        "[bitcoin_config]",
+        'network = "regtest"',
+        "poll_interval_secs = 1",
+        "",
+        "[bitcoind_config]",
+        'addr = "127.0.0.1:18443"',
+        'auth = "bitcoin-core:bitcoin-core"',
+    ]
+
+
+def test_rpc_socket(liana_daemon):
+    socket_path = os.path.join(liana_daemon.datadir, "regtest", "lianad_rpc")
+    assert liana_daemon.rpc_socket == socket_path
+    client = liana_daemon.make_client()
+    assert isinstance(client, LianaClient)
+    assert client.socket_path == socket_path
+    assert client.url == "unix://%s" % socket_path
+
+
+def test_stop_over_rpc(spy_popen, spy_liana_rpc, liana_daemon):
+    liana_daemon.start()
+    proc = spy_popen.processes[0]
+
+    def exits(timeout=0):
+        proc.returncode = 0
+        return 0
+
+    proc.wait.side_effect = exits
+    liana_daemon.stop()
+    assert spy_liana_rpc.calls == ["stop"]
+    assert not proc.terminated
+    assert not liana_daemon.is_running
+
+
+def test_stop_rpc_down(spy_popen, spy_liana_rpc, liana_daemon):
+    spy_liana_rpc.down = True
+    liana_daemon.start()
+    liana_daemon.stop()
+    assert spy_liana_rpc.calls == []
+    assert spy_popen.processes[0].terminated
+    assert not liana_daemon.is_running
+
+
+def test_stop_rpc_stuck(spy_popen, spy_liana_rpc, liana_daemon):
+    spy_popen.stuck = True
+    liana_daemon.start()
+    liana_daemon.stop(timeout=0)
+    assert spy_liana_rpc.calls == ["stop"]
+    assert spy_popen.processes[0].killed
+    assert not liana_daemon.is_running
+
+
+def test_stop_not_running(spy_liana_rpc, liana_daemon):
+    liana_daemon.stop()
+    assert spy_liana_rpc.calls == []
+
+
+def test_make_backend(spy_popen, spy_liana_rpc, tmp_path, backend_daemon):
+    node = make_backend(
+        "liana",
+        "/bin",
+        str(tmp_path / "l"),
+        bitcoind=backend_daemon,
+        main_descriptor=DESCRIPTOR,
+    )
+    assert isinstance(node.daemon, LianaDaemon)
+    assert isinstance(node.client, LianaClient)
+    node.start()
+    try:
+        assert spy_popen.processes[0].argv[0] == "/bin/lianad"
+        assert node.client.get_info()["block_height"] == 0
+    finally:
+        node.stop()
+    assert spy_liana_rpc.calls[-1] == "stop"
