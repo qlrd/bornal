@@ -218,7 +218,7 @@ class BitcoindClient(Client):
         inputs: list[dict],
         outputs: list[dict],
         locktime: int = 0,
-        replaceable: bool = False,
+        replaceable: bool | None = None,
     ):
         return self.call("createrawtransaction", inputs, outputs, locktime, replaceable)
 
@@ -239,7 +239,7 @@ class BitcoindClient(Client):
         inputs: list[dict],
         outputs: list[dict],
         locktime: int = 0,
-        replaceable: bool = False,
+        replaceable: bool | None = None,
     ):
         return self.call("createpsbt", inputs, outputs, locktime, replaceable)
 
