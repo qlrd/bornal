@@ -16,6 +16,7 @@ _REPO = "https://github.com/wizardsardine/liana"
 _BUILD_META = "lianad.build.json"
 _CONF_NAME = "config.toml"
 _SOCKET_NAME = "lianad_rpc"
+_METHOD_NOT_FOUND = "-32601"
 
 MIN_REVISION = (5, 0)
 
@@ -239,10 +240,22 @@ class LianaDaemon(Daemon):
     def args(self) -> list:
         return ["--conf", self.conf_file]
 
+    def _require_wallet(self):
+        try:
+            self._bitcoind.make_client().list_wallets()
+        except ClientError as exc:
+            if _METHOD_NOT_FOUND not in str(exc):
+                raise
+            raise RuntimeError(
+                "liana needs a bitcoind with wallet support (build it with --wallet)"
+            ) from exc
+
     def start(self):
+        conf = self._conf()
+        self._require_wallet()
         os.makedirs(self.datadir, exist_ok=True)
         with open(self.conf_file, "w") as handle:
-            handle.write(self._conf())
+            handle.write(conf)
         return super().start()
 
     def stop(self, timeout=30):

@@ -149,6 +149,7 @@ class MockedSpyRpc:
     def __init__(self, basic_auth=None, responses=None):
         self.basic_auth = basic_auth
         self.stored = {**self._RESPONSES, **(responses or {})}
+        self.errors = {}
         self.calls = []
         self.requests = []
         self.bodies = []
@@ -233,6 +234,8 @@ class MockedSpyRpc:
         self.calls.append(method)
         if self.basic_auth and req.get_header("Authorization") != self.basic_auth:
             body = {"result": None, "error": "Not authorized"}
+        elif method in self.errors:
+            body = {"result": None, "error": self.errors[method]}
         elif method == "generatetoaddress":
             if 2 <= len(params) <= 3:
                 self.height += params[0]

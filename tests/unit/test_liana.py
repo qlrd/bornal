@@ -3,6 +3,7 @@ import os
 import pytest
 
 from bornal import daemon
+from bornal.client import ClientError
 from bornal.daemon import CompilerError, Daemon
 from bornal.node import IntegrationTest, make_backend
 from bornal.plugins import liana
@@ -196,8 +197,27 @@ def test_require_descriptor(spy_popen, tmp_path, backend_daemon):
     assert spy_popen.processes == []
 
 
-def test_start_writes_conf(spy_popen, backend_daemon, liana_daemon):
+def test_require_wallet_support(spy_popen, spy_rpc, liana_daemon):
+    spy_rpc.errors["listwallets"] = {"code": -32601, "message": "Method not found"}
+    with pytest.raises(
+        RuntimeError, match=r"wallet support \(build it with --wallet\)"
+    ):
+        liana_daemon.start()
+    assert spy_rpc.calls == ["listwallets"]
+    assert spy_popen.processes == []
+    assert not os.path.exists(liana_daemon.conf_file)
+
+
+def test_wallet_check_keeps_other_errors(spy_popen, spy_rpc, liana_daemon):
+    spy_rpc.errors["listwallets"] = {"code": -28, "message": "Loading block index..."}
+    with pytest.raises(ClientError, match="-28"):
+        liana_daemon.start()
+    assert spy_popen.processes == []
+
+
+def test_start_writes_conf(spy_popen, spy_rpc, backend_daemon, liana_daemon):
     liana_daemon.start()
+    assert spy_rpc.calls == ["listwallets"]
     assert spy_popen.processes[0].argv == [
         "/bin/lianad",
         "--conf",
@@ -229,7 +249,7 @@ def test_rpc_socket(liana_daemon):
     assert client.url == "unix://%s" % socket_path
 
 
-def test_stop_over_rpc(spy_popen, spy_liana_rpc, liana_daemon):
+def test_stop_over_rpc(spy_popen, spy_rpc, spy_liana_rpc, liana_daemon):
     liana_daemon.start()
     proc = spy_popen.processes[0]
 
@@ -244,7 +264,7 @@ def test_stop_over_rpc(spy_popen, spy_liana_rpc, liana_daemon):
     assert not liana_daemon.is_running
 
 
-def test_stop_rpc_down(spy_popen, spy_liana_rpc, liana_daemon):
+def test_stop_rpc_down(spy_popen, spy_rpc, spy_liana_rpc, liana_daemon):
     spy_liana_rpc.down = True
     liana_daemon.start()
     liana_daemon.stop()
@@ -253,7 +273,7 @@ def test_stop_rpc_down(spy_popen, spy_liana_rpc, liana_daemon):
     assert not liana_daemon.is_running
 
 
-def test_stop_rpc_stuck(spy_popen, spy_liana_rpc, liana_daemon):
+def test_stop_rpc_stuck(spy_popen, spy_rpc, spy_liana_rpc, liana_daemon):
     spy_popen.stuck = True
     liana_daemon.start()
     liana_daemon.stop(timeout=0)
@@ -267,7 +287,7 @@ def test_stop_not_running(spy_liana_rpc, liana_daemon):
     assert spy_liana_rpc.calls == []
 
 
-def test_make_backend(spy_popen, spy_liana_rpc, tmp_path, backend_daemon):
+def test_make_backend(spy_popen, spy_rpc, spy_liana_rpc, tmp_path, backend_daemon):
     node = make_backend(
         "liana",
         "/bin",
