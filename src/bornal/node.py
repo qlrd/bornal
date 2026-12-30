@@ -134,7 +134,7 @@ class IntegrationTest(ABC):
         for index, (name, kwargs) in enumerate(self._declared):
             _datadir = os.path.join(self._data_dir, "%s%d" % (name, index))
             if hasattr(get(name).daemon_class, "attach_bitcoind"):
-                # an indexer (electrs, frigate) rides on a "bitcoin" impl
+                # an indexer (electrs, frigate, lianad) rides on a "bitcoin" impl
                 # backend. A smooth strategy to manage many backends is to use
                 # already declared bitcoin imple and shift its index on backends
                 # and `add_backend("electrs")` need a previous `add_backend("bitcoin-core")`

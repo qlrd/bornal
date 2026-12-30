@@ -13,7 +13,7 @@ compilation built for the test's purpose**).
 - `frigate` (needs a JDK >= 25 to build)
 - `btcd` (TODO)
 - `utreexod` (TODO)
-- `lianad` (TODO)
+- `lianad` (rides on a `bitcoind` built with `--wallet`)
 
 and hands your tests a ready JSON-RPC client — so you write your integration
 tests, hacking through your preferred bitcoin lib, not plumbing through it.
