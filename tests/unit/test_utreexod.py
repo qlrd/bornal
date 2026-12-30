@@ -7,6 +7,7 @@ from bornal import daemon
 from bornal.node import IntegrationTest, make_backend
 from bornal.daemon import CompilerError
 from bornal.plugins import utreexo
+from bornal.plugins.bitcoind import UNSPENDABLE_ADDRESS
 from bornal.plugins.utreexo import UtreexoClient, UtreexoCompiler, UtreexoDaemon
 
 
@@ -24,7 +25,6 @@ def test_go_build(paths, spy_build, utreexo_compiler):
     assert os.path.exists(out)
     clone = next(c for c in spy_build if c[:2] == ["git", "clone"])
     assert "v0.6.0" in clone
-    # no BDK wallet: plain go build, no make and no cargo
     assert spy_build.calls[-1] == ["go", "build", "-o", "utreexod", "."]
 
 
@@ -94,6 +94,7 @@ def test_export_utreexo_path(paths):
 def test_args(utreexo_daemon):
     datadir = utreexo_daemon.datadir
     assert utreexo_daemon.args() == [
+        "--regtest",
         "--configfile=%s" % os.path.join(datadir, "utreexod.conf"),
         "--datadir=%s" % os.path.join(datadir, "data"),
         "--logdir=%s" % os.path.join(datadir, "logs"),
@@ -103,13 +104,14 @@ def test_args(utreexo_daemon):
         "--notls",
         "--nodnsseed",
         "--nobdkwallet",
-        "--regtest",
         "--nolisten",
-        "--utreexoproofindex",
+        "--flatutreexoproofindex",
+        "--prune=0",
     ]
     assert utreexo_daemon.connect is None
     assert utreexo_daemon.p2p_port is None
     assert utreexo_daemon.bridge is True
+    assert utreexo_daemon.mining_address is None
 
 
 def test_args_p2p_and_connect(tmp_path):
@@ -124,22 +126,31 @@ def test_args_p2p_and_connect(tmp_path):
 
 def test_args_compact_state_node(tmp_path):
     utreexod = UtreexoDaemon("/bin", str(tmp_path), bridge=False)
-    assert "--utreexoproofindex" not in utreexod.args()
+    assert "--flatutreexoproofindex" not in utreexod.args()
+    assert "--prune=0" not in utreexod.args()
 
 
-@pytest.mark.parametrize(
-    "network,flag",
-    [("signet", "--signet"), ("testnet", "--testnet"), ("main", None)],
-)
-def test_args_network(tmp_path, network, flag):
-    args = UtreexoDaemon("/bin", str(tmp_path), network=network).args()
-    flags = {"--regtest", "--signet", "--testnet"}
-    assert [a for a in args if a in flags] == ([flag] if flag else [])
+def test_args_mining_address(tmp_path):
+    utreexod = UtreexoDaemon("/bin", str(tmp_path), mining_address=UNSPENDABLE_ADDRESS)
+    assert utreexod.mining_address == UNSPENDABLE_ADDRESS
+    assert "--miningaddr=%s" % UNSPENDABLE_ADDRESS in utreexod.args()
 
 
-def test_unknown_network(tmp_path):
-    with pytest.raises(ValueError, match="no 'testnet4' network"):
-        UtreexoDaemon("/bin", str(tmp_path), network="testnet4")
+def test_start_keeps_configfile(spy_popen, utreexo_daemon):
+    utreexo_daemon.start()
+    assert os.path.getsize(utreexo_daemon.configfile) == 0
+    utreexo_daemon.stop()
+    with open(utreexo_daemon.configfile, "w") as f:
+        f.write("debuglevel=debug")
+    utreexo_daemon.start()
+    with open(utreexo_daemon.configfile) as f:
+        assert f.read() == "debuglevel=debug"
+
+
+@pytest.mark.parametrize("network", ["main", "signet", "testnet", "testnet4"])
+def test_only_regtest(tmp_path, network):
+    with pytest.raises(ValueError, match="on regtest, not '%s'" % network):
+        UtreexoDaemon("/bin", str(tmp_path), network=network)
 
 
 def test_client_with_auth(utreexo_daemon, spy_utreexo_rpc):
@@ -157,14 +168,19 @@ def test_client_wrong_auth(utreexo_daemon, spy_utreexo_rpc):
     assert not client.is_up()
 
 
-def test_client_helpers(utreexo_daemon, spy_utreexo_rpc):
+def test_client_helpers(utreexo_daemon, spy_utreexo_rpc, regtest_genesis_hash):
     client = utreexo_daemon.make_client()
     assert client.get_blockchain_info()["chain"] == "regtest"
     assert client.get_block_count() == 0
-    assert client.get_best_block_hash() == "00" * 32
-    assert client.get_block_hash(0) == "00" * 32
+    assert client.get_best_block_hash() == regtest_genesis_hash
+    assert client.get_block_hash(0) == regtest_genesis_hash
     assert client.get_connection_count() == 1
-    assert client.get_utreexo_roots("00" * 32) == {"roots": None, "numleaves": 0}
+    assert client.get_utreexo_roots(regtest_genesis_hash) == {
+        "roots": None,
+        "numleaves": 0,
+    }
+    assert client.generate(1) == ["%064x" % 1]
+    assert json.loads(spy_utreexo_rpc.req.data)["params"] == [1]
     assert client.uptime() == 1797704556
     assert client.ping() is None
     client.add_node("127.0.0.1:18444", "add")

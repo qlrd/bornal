@@ -23,6 +23,10 @@ from bornal.testing import COINBASE_MATURITY, BASE_COINBASE_SUBSIDY
 from bornal import fixtures
 from bornal import main
 
+REGTEST_GENESIS_HASH = (
+    "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
+)
+
 _GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_SYSTEM": os.devnull,
@@ -118,8 +122,7 @@ class MockedSpyRpc:
             "chain": "regtest",
             "blocks": 0,
             "headers": 0,
-            "bestblockhash": "0f9188f13cb7b2c71f2a335e3a4fc328"
-            "bf5beb436012afca590b1a11466e2206",
+            "bestblockhash": REGTEST_GENESIS_HASH,
             "difficulty": 4.656542373906925e-10,
             "mediantime": 1296688602,
             "verificationprogress": 1,
@@ -963,6 +966,11 @@ def boost_prefixes(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def regtest_genesis_hash():
+    return REGTEST_GENESIS_HASH
+
+
+@pytest.fixture
 def utreexo_compiler():
     """The utreexo compiler plugin"""
     return utreexo.UtreexoCompiler()
@@ -983,9 +991,10 @@ def spy_utreexo_rpc(monkeypatch):
         ),
         responses={
             "uptime": 1797704556,
-            "getbestblockhash": "00" * 32,
-            "getblockhash": "00" * 32,
+            "getbestblockhash": REGTEST_GENESIS_HASH,
+            "getblockhash": REGTEST_GENESIS_HASH,
             "getconnectioncount": 1,
+            "generate": ["%064x" % 1],
             "getutreexoroots": {"roots": None, "numleaves": 0},
             "ping": None,
             "stop": "btcd stopping.",
