@@ -120,7 +120,7 @@ args = [
     { name = "electrs", options = ["--electrs", "-E"], help = "also build electrs at this revision (e.g. latest): required by examples/electrs"},
     { name = "floresta", options = ["--floresta", "-F"], help = "also build floresta at this revision (e.g. latest): required by examples/floresta"},
     { name = "frigate", options = ["--frigate", "-G"], help = "also build frigate at this revision (e.g. latest): required by examples/test_frigate.py"},
-    { name = "utreexo", options = ["--utreexo", "-U"], help = "also build utreexod at this revision (e.g. latest): required by examples/test_utreexo.py"},
+    { name = "utreexo", options = ["--utreexo", "-U"], help = "also build utreexod at this revision (e.g. latest): required by examples/test_utreexod.py"},
     { name = "wallet", options = ["--wallet", "-W"], type = "boolean", help = "have wallet support or not"},
     { name = "debug", options = ["--debug", "-d"], type = "boolean", help = "many verbose output"},
     { name = "test", options = ["--test", "-t"], help = "example path under examples/ (e.g. test_chain_check.py or electrs)"}
