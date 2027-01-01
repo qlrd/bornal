@@ -16,12 +16,16 @@ from bornal.client import Client
 from bornal.daemon import Daemon
 from bornal.git import Git
 from bornal.paths import Paths
-from bornal.plugins import bitcoind, electrs, floresta, frigate
+from bornal.plugins import bitcoind, electrs, floresta, frigate, utreexo
 from bornal.plugins.bitcoind import BitcoindDaemon
 from bornal.node import make_backend
 from bornal.testing import COINBASE_MATURITY, BASE_COINBASE_SUBSIDY
 from bornal import fixtures
 from bornal import main
+
+REGTEST_GENESIS_HASH = (
+    "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
+)
 
 _GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -118,8 +122,7 @@ class MockedSpyRpc:
             "chain": "regtest",
             "blocks": 0,
             "headers": 0,
-            "bestblockhash": "0f9188f13cb7b2c71f2a335e3a4fc328"
-            "bf5beb436012afca590b1a11466e2206",
+            "bestblockhash": REGTEST_GENESIS_HASH,
             "difficulty": 4.656542373906925e-10,
             "mediantime": 1296688602,
             "verificationprogress": 1,
@@ -434,6 +437,9 @@ class MockedSpyBuild:
         elif argv[:2] == ["cargo", "build"]:
             binary = argv[argv.index("--bin") + 1] if "--bin" in argv else "electrs"
             self._setup(os.path.join(cwd, "target", "release"), binary)
+        elif argv[:2] == ["go", "build"]:
+            binary = argv[argv.index("-o") + 1]
+            self._setup(cwd, binary)
         elif os.path.basename(argv[0]) == "gradlew":
             # frigate's jpackage image: the launcher sits in its bin/
             image = os.path.join(cwd, "build", "jpackage", "frigate")
@@ -620,6 +626,12 @@ def spy_build(monkeypatch):
     monkeypatch.setattr(frigate, "run", spy.run)
     monkeypatch.setattr(
         frigate.FrigateCompiler, "get_latest_revision", lambda self: "1.6.2"
+    )
+    monkeypatch.setattr(utreexo.UtreexoCompiler, "on_path", lambda self: None)
+    monkeypatch.setattr(utreexo, "check_installed", lambda *a: None)
+    monkeypatch.setattr(utreexo, "run", spy.run)
+    monkeypatch.setattr(
+        utreexo.UtreexoCompiler, "get_latest_revision", lambda self: "0.6.0"
     )
     return spy
 
@@ -951,3 +963,42 @@ def boost_prefixes(tmp_path, monkeypatch):
     monkeypatch.setattr(floresta, "SYSTEM_PREFIXES", [])
     make.brew = brew
     return make
+
+
+@pytest.fixture
+def regtest_genesis_hash():
+    return REGTEST_GENESIS_HASH
+
+
+@pytest.fixture
+def utreexo_compiler():
+    """The utreexo compiler plugin"""
+    return utreexo.UtreexoCompiler()
+
+
+@pytest.fixture
+def utreexo_daemon(tmp_path):
+    """A utreexod daemon with a fixed rpc port, not started"""
+    return utreexo.UtreexodDaemon("/bin", str(tmp_path / "u"), port=18334)
+
+
+@pytest.fixture
+def spy_utreexo_rpc(monkeypatch):
+    """Spy the RPC transport of utreexod, enforcing its credentials"""
+    spy = MockedSpyRpc(
+        basic_auth=basic_auth_header(
+            utreexo.UtreexodDaemon.rpc_user, utreexo.UtreexodDaemon.rpc_password
+        ),
+        responses={
+            "uptime": 1797704556,
+            "getbestblockhash": REGTEST_GENESIS_HASH,
+            "getblockhash": REGTEST_GENESIS_HASH,
+            "getconnectioncount": 1,
+            "generate": ["%064x" % 1],
+            "getutreexoroots": {"roots": None, "numleaves": 0},
+            "ping": None,
+            "stop": "btcd stopping.",
+        },
+    )
+    monkeypatch.setattr("urllib.request.urlopen", spy)
+    return spy

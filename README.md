@@ -11,8 +11,8 @@ compilation built for the test's purpose**).
 - `electrs`
 - `florestad` and `floresta-electrum`
 - `frigate` (needs a JDK >= 25 to build)
+- `utreexod` (needs go to build, without the BDK wallet)
 - `btcd` (TODO)
-- `utreexod` (TODO)
 - `lianad` (TODO)
 
 and hands your tests a ready JSON-RPC client — so you write your integration
