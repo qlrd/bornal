@@ -979,7 +979,7 @@ def utreexo_compiler():
 @pytest.fixture
 def utreexo_daemon(tmp_path):
     """A utreexod daemon with a fixed rpc port, not started"""
-    return utreexo.UtreexoDaemon("/bin", str(tmp_path / "u"), port=18334)
+    return utreexo.UtreexodDaemon("/bin", str(tmp_path / "u"), port=18334)
 
 
 @pytest.fixture
@@ -987,7 +987,7 @@ def spy_utreexo_rpc(monkeypatch):
     """Spy the RPC transport of utreexod, enforcing its credentials"""
     spy = MockedSpyRpc(
         basic_auth=basic_auth_header(
-            utreexo.UtreexoDaemon.rpc_user, utreexo.UtreexoDaemon.rpc_password
+            utreexo.UtreexodDaemon.rpc_user, utreexo.UtreexodDaemon.rpc_password
         ),
         responses={
             "uptime": 1797704556,

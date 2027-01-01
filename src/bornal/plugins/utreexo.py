@@ -7,7 +7,7 @@ from ..deps import check_installed
 from ..git import Git
 from ..logger import LOG
 
-__all__ = ["UtreexoClient", "UtreexoCompiler", "UtreexoDaemon"]
+__all__ = ["UtreexodClient", "UtreexoCompiler", "UtreexodDaemon"]
 
 _NAME = "utreexo"
 _BINARY = "utreexod"
@@ -68,7 +68,7 @@ class UtreexoCompiler(Compiler):
         return dest
 
 
-class UtreexoClient(Client):
+class UtreexodClient(Client):
     """utreexod JSON-RPC client (btcd's RPC, served without TLS)"""
 
     @property
@@ -113,21 +113,14 @@ class UtreexoClient(Client):
         return self.call("stop")
 
 
-class UtreexoDaemon(Daemon):
-    """Runs ``utreexod``.
-
-    bitcoind does not serve utreexo proofs, so by default it runs as a bridge
-    node (``--flatutreexoproofindex``): it builds the proofs itself from the
-    blocks it gets, and can then serve them to utreexo nodes such as
-    florestad. ``bridge=False`` runs it as a compact state node instead,
-    which needs a bridge peer to sync.
-
-    It reaches its peer through ``connect`` (``host:port``) or the ``addnode``
-    rpc, and listens for p2p on ``p2p_port`` when one is given. The
-    ``generate`` rpc pays to ``mining_address``, and fails without one."""
+class UtreexodDaemon(Daemon):
+    """Runs ``utreexod`` daemon. By default it runs as a bridge node
+    (see ``--flatutreexoproofindex``) and it builds the proofs itself from
+    the blocks it gets. ``bridge=False`` runs it as a compact state node which
+    needs a bridge peer to sync."""
 
     name = _NAME
-    client_class = UtreexoClient
+    client_class = UtreexodClient
     rpc_user = _NAME
     rpc_password = _NAME
 
@@ -176,8 +169,6 @@ class UtreexoDaemon(Daemon):
         return os.path.join(self.datadir, _CONF_NAME)
 
     def start(self):
-        # without a config file utreexod tries to copy a sample one that is
-        # not installed, and logs an error on every start
         os.makedirs(self.datadir, exist_ok=True)
         with open(self.configfile, "a"):
             pass
@@ -203,14 +194,11 @@ class UtreexoDaemon(Daemon):
         if self._connect is not None:
             argv.append("--connect=%s" % self._connect)
         if self._bridge:
-            # --utreexoproofindex has no leaves in getutreexoroots (v0.6.0)
             argv.append("--flatutreexoproofindex")
-            # a pruned bridge does not serve the proofs of past blocks, so a
-            # florestad gets the headers from it but validates nothing
             argv.append("--prune=0")
         if self._mining_address is not None:
             argv.append("--miningaddr=%s" % self._mining_address)
         return argv
 
 
-setattr(UtreexoCompiler, "daemon_class", UtreexoDaemon)
+setattr(UtreexoCompiler, "daemon_class", UtreexodDaemon)

@@ -8,7 +8,7 @@ from bornal.node import IntegrationTest, make_backend
 from bornal.daemon import CompilerError
 from bornal.plugins import utreexo
 from bornal.plugins.bitcoind import UNSPENDABLE_ADDRESS
-from bornal.plugins.utreexo import UtreexoClient, UtreexoCompiler, UtreexoDaemon
+from bornal.plugins.utreexo import UtreexodClient, UtreexoCompiler, UtreexodDaemon
 
 
 def test_register():
@@ -115,7 +115,7 @@ def test_args(utreexo_daemon):
 
 
 def test_args_p2p_and_connect(tmp_path):
-    utreexod = UtreexoDaemon(
+    utreexod = UtreexodDaemon(
         "/bin", str(tmp_path), p2p_port=18445, connect="127.0.0.1:18444"
     )
     args = utreexod.args()
@@ -125,13 +125,13 @@ def test_args_p2p_and_connect(tmp_path):
 
 
 def test_args_compact_state_node(tmp_path):
-    utreexod = UtreexoDaemon("/bin", str(tmp_path), bridge=False)
+    utreexod = UtreexodDaemon("/bin", str(tmp_path), bridge=False)
     assert "--flatutreexoproofindex" not in utreexod.args()
     assert "--prune=0" not in utreexod.args()
 
 
 def test_args_mining_address(tmp_path):
-    utreexod = UtreexoDaemon("/bin", str(tmp_path), mining_address=UNSPENDABLE_ADDRESS)
+    utreexod = UtreexodDaemon("/bin", str(tmp_path), mining_address=UNSPENDABLE_ADDRESS)
     assert utreexod.mining_address == UNSPENDABLE_ADDRESS
     assert "--miningaddr=%s" % UNSPENDABLE_ADDRESS in utreexod.args()
 
@@ -150,12 +150,12 @@ def test_start_keeps_configfile(spy_popen, utreexo_daemon):
 @pytest.mark.parametrize("network", ["main", "signet", "testnet", "testnet4"])
 def test_only_regtest(tmp_path, network):
     with pytest.raises(ValueError, match="on regtest, not '%s'" % network):
-        UtreexoDaemon("/bin", str(tmp_path), network=network)
+        UtreexodDaemon("/bin", str(tmp_path), network=network)
 
 
 def test_client_with_auth(utreexo_daemon, spy_utreexo_rpc):
     client = utreexo_daemon.make_client()
-    assert isinstance(client, UtreexoClient)
+    assert isinstance(client, UtreexodClient)
     assert client.name == "utreexo"
     assert client.is_up()
     req = spy_utreexo_rpc.req
@@ -164,7 +164,7 @@ def test_client_with_auth(utreexo_daemon, spy_utreexo_rpc):
 
 
 def test_client_wrong_auth(utreexo_daemon, spy_utreexo_rpc):
-    client = UtreexoClient("127.0.0.1", 18334, user="bitcoin-core", password="x")
+    client = UtreexodClient("127.0.0.1", 18334, user="bitcoin-core", password="x")
     assert not client.is_up()
 
 
@@ -194,7 +194,7 @@ def test_client_helpers(utreexo_daemon, spy_utreexo_rpc, regtest_genesis_hash):
 
 def test_make_backend(spy_popen, spy_utreexo_rpc, tmp_path):
     node = make_backend("utreexo", "/bin", str(tmp_path / "u"))
-    assert isinstance(node.daemon, UtreexoDaemon)
+    assert isinstance(node.daemon, UtreexodDaemon)
     node.start()
     try:
         assert spy_popen.processes[0].argv[0] == "/bin/utreexod"
